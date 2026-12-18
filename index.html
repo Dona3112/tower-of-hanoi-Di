@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tower of Hanoi: The 20-Minute Challenge!</title>
+  <meta name="claude:search" content="An educational Tower of Hanoi puzzle game with a 20-minute countdown challenge. Players move colored disks between three pegs, get hints, undo moves and switch between 3, 4 and 5 disks. A step-by-step learning mode animates the optimal recursive solution with a live call stack, and a theory tab explains stacks, recursion and the 2^n minus 1 formula.">
+  <meta name="description" content="An educational Tower of Hanoi game that teaches Stacks (LIFO), recursion and O(2^n) complexity.">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <a class="skip" href="#board">Skip to the game board</a>
+
+  <header class="topbar">
+    <div class="brand">
+      <h1>Tower of Hanoi <span>The 20-Minute Challenge!</span></h1>
+      <p class="tagline">Learn Stacks (LIFO) and Recursion by playing.</p>
+    </div>
+
+    <div class="timer-wrap">
+      <div id="timer-box" class="timer-box" aria-live="off">
+        <span class="timer-label">Time left <em id="demo-badge" hidden>(demo length)</em></span>
+        <span id="timer" class="timer">20:00</span>
+        <div class="timer-track"><div id="timer-bar" class="timer-bar"></div></div>
+      </div>
+      <button id="btn-start" class="btn btn-start">▶ Start Challenge</button>
+    </div>
+
+    <button id="btn-projector" class="btn btn-ghost" aria-pressed="false" title="Make everything bigger for classroom projectors">🖥 Projector mode</button>
+  </header>
+
+  <main class="layout">
+    <!-- ===================== GAME ===================== -->
+    <section class="game" aria-label="Game">
+      <div class="metrics" aria-label="Live metrics">
+        <div class="metric">
+          <span class="m-label">Moves</span>
+          <span class="m-value" id="move-count">0</span>
+        </div>
+        <div class="metric">
+          <span class="m-label">Minimum possible</span>
+          <span class="m-value"><span id="min-moves">7</span> <small id="min-formula">2^3 − 1</small></span>
+        </div>
+        <div class="metric">
+          <span class="m-label">Disks</span>
+          <span class="m-value" id="disk-count">3</span>
+        </div>
+        <div class="metric">
+          <span class="m-label">Hints used</span>
+          <span class="m-value" id="hint-count">0</span>
+        </div>
+        <div class="metric">
+          <span class="m-label">Puzzles solved</span>
+          <span class="m-value" id="session-solved">0</span>
+        </div>
+        <div class="move-track" title="Your moves compared with the minimum"><div id="move-bar" class="move-bar"></div></div>
+      </div>
+
+      <div id="message" class="message info" role="status" aria-live="polite"></div>
+
+      <div id="board" class="board" aria-label="Game board: three pegs"></div>
+
+      <div class="controls">
+        <div class="control-group" role="group" aria-label="Difficulty">
+          <span class="group-label">Difficulty</span>
+          <button class="btn diff-btn" data-n="3" aria-pressed="true">3 Disks <small>7 moves</small></button>
+          <button class="btn diff-btn" data-n="4" aria-pressed="false">4 Disks <small>15 moves</small></button>
+          <button class="btn diff-btn" data-n="5" aria-pressed="false">5 Disks <small>31 moves</small></button>
+        </div>
+        <div class="control-group" role="group" aria-label="Actions">
+          <span class="group-label">Actions</span>
+          <button id="btn-hint" class="btn btn-hint" title="Shortcut: H">💡 Hint</button>
+          <button id="btn-undo" class="btn" title="Shortcut: U or Ctrl+Z">↶ Undo</button>
+          <button id="btn-restart" class="btn" title="Restart this puzzle (the clock keeps running)">⟲ Restart Puzzle</button>
+        </div>
+      </div>
+      <p class="howto">How to play: click a <strong>source peg</strong>, then a <strong>target peg</strong> — or drag the top disk. Keyboard: A / B / C (or 1 / 2 / 3), H = hint, U = undo.</p>
+    </section>
+
+    <!-- ===================== SIDE PANEL ===================== -->
+    <aside class="panel" aria-label="Learning panel">
+      <div class="tabs" role="tablist">
+        <button class="tab active" role="tab" aria-selected="true" data-panel="panel-log">📜 Move Log</button>
+        <button class="tab" role="tab" aria-selected="false" data-panel="panel-learn">🎓 Step-by-Step</button>
+        <button class="tab" role="tab" aria-selected="false" data-panel="panel-theory">📘 Theory</button>
+      </div>
+
+      <!-- Move history -->
+      <div id="panel-log" class="tab-panel" role="tabpanel">
+        <ol id="log" class="log" aria-live="polite"></ol>
+      </div>
+
+      <!-- Learning mode -->
+      <div id="panel-learn" class="tab-panel" role="tabpanel" hidden>
+        <div class="learn-head">
+          <label>Disks
+            <select id="learn-disks">
+              <option value="3" selected>3 (7 steps)</option>
+              <option value="4">4 (15 steps)</option>
+              <option value="5">5 (31 steps)</option>
+            </select>
+          </label>
+          <label>Speed
+            <select id="learn-speed">
+              <option value="2000">Slow</option>
+              <option value="1200" selected>Normal</option>
+              <option value="600">Fast</option>
+            </select>
+          </label>
+          <span id="learn-total" class="pill">7 moves = 2^3 − 1</span>
+        </div>
+        <p class="note-timer">⏱ The walkthrough uses its own board. The 20-minute clock keeps running while you learn.</p>
+
+        <div id="learn-board" class="mini-board" aria-label="Walkthrough board"></div>
+        <div class="progress"><div id="learn-progress"></div></div>
+
+        <div class="learn-controls">
+          <button id="learn-reset" class="btn small" title="Back to step 0">⏮</button>
+          <button id="learn-prev" class="btn small">◀ Previous</button>
+          <button id="learn-play" class="btn small btn-start">▶ Autoplay</button>
+          <button id="learn-pause" class="btn small" disabled>⏸ Pause</button>
+          <button id="learn-next" class="btn small">Next ▶</button>
+        </div>
+        <p id="learn-counter" class="counter">Step 0 of 7</p>
+
+        <h3 id="learn-title" class="learn-title">Ready</h3>
+        <p id="learn-explain" class="explain"></p>
+
+        <h4>Stack operations</h4>
+        <pre id="learn-ops" class="code"></pre>
+
+        <div class="two-col">
+          <div>
+            <h4>Call stack (top first)</h4>
+            <ol id="learn-callstack" class="callstack"></ol>
+          </div>
+          <div>
+            <h4>Recursion tree</h4>
+            <ol id="learn-tree" class="tree"></ol>
+          </div>
+        </div>
+
+        <h4>Optimal solution</h4>
+        <ol id="learn-steps" class="steps"></ol>
+      </div>
+
+      <!-- Theory -->
+      <div id="panel-theory" class="tab-panel theory" role="tabpanel" hidden>
+        <details open>
+          <summary>1. Pegs are Stacks (LIFO)</summary>
+          <p>Each peg is a <strong>Stack</strong>: the last disk put on is the first disk taken off (Last-In, First-Out). You can only touch the <strong>top</strong> disk.</p>
+          <pre class="code">// one move = one pop + one push
+const disk = pegA.pop();   // remove top of A
+pegC.push(disk);           // put it on top of C
+pegC.peek();               // look at top, no change</pre>
+          <p>Before <code>push</code>, the game checks <code>peek()</code> of the target: if the moving disk is bigger, the move is blocked. <code>pop</code> on an empty peg is a <em>stack underflow</em>, so an empty source peg is rejected. Every stack operation is <strong>O(1)</strong>.</p>
+        </details>
+        <details open>
+          <summary>2. Recursion: sub-towers</summary>
+          <p>To move <em>n</em> disks from A to C:</p>
+          <ol>
+            <li>Move the top <em>n − 1</em> disks from A to B (a smaller Tower of Hanoi).</li>
+            <li>Move the largest disk from A to C (1 move).</li>
+            <li>Move the <em>n − 1</em> disks from B to C (the same smaller puzzle again).</li>
+          </ol>
+          <pre class="code">function hanoi(n, from, to, via) {
+  if (n === 1) { move(1, from, to); return; } // base case
+  hanoi(n - 1, from, via, to);   // sub-tower out of the way
+  move(n, from, to);             // largest disk
+  hanoi(n - 1, via, to, from);   // sub-tower back on top
+}</pre>
+          <p>The recursion goes <em>n</em> calls deep, so the call stack needs <strong>O(n)</strong> space. Open the Step-by-Step tab to watch the call stack grow and shrink.</p>
+        </details>
+        <details open>
+          <summary>3. Why the minimum is 2<sup>n</sup> − 1</summary>
+          <p>Let <em>T(n)</em> be the fewest moves for <em>n</em> disks. The largest disk must move at least once, and before it can move, all <em>n − 1</em> smaller disks must be out of the way — and afterwards they must come back on top. So:</p>
+          <p class="formula">T(1) = 1, &nbsp; T(n) = 2·T(n − 1) + 1</p>
+          <p>Unrolling: T(2) = 3, T(3) = 7, T(4) = 15, T(5) = 31. Each time the number doubles and adds one, which gives <strong>T(n) = 2<sup>n</sup> − 1</strong>.</p>
+          <p><strong>Proof by induction:</strong> true for n = 1 (2¹ − 1 = 1). If T(k) = 2<sup>k</sup> − 1, then T(k + 1) = 2(2<sup>k</sup> − 1) + 1 = 2<sup>k+1</sup> − 1. ✔</p>
+          <p>So the running time is <strong>O(2<sup>n</sup>)</strong>: one more disk doubles the work. 64 disks would need 18,446,744,073,709,551,615 moves!</p>
+        </details>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="footer">Tower of Hanoi: The 20-Minute Challenge! · Data Structures &amp; Algorithms coursework · Stacks · Recursion · O(2<sup>n</sup>)</footer>
+
+  <!-- Timer alerts -->
+  <div id="alert" class="alert" aria-live="assertive">
+    <div class="alert-title"></div>
+    <div class="alert-text"></div>
+  </div>
+
+  <!-- Victory modal -->
+  <div id="victory" class="modal" aria-hidden="true" role="dialog" aria-labelledby="v-title">
+    <div class="modal-card">
+      <h2 id="v-title">Puzzle solved!</h2>
+      <div class="compare">
+        <div class="cmp-row"><span>Your moves</span><strong id="v-moves">7</strong></div>
+        <div class="cmp-bar"><div id="v-bar-you" class="you"></div></div>
+        <div class="cmp-row"><span>Optimal (minimum)</span><strong id="v-optimal">7</strong></div>
+        <div class="cmp-bar"><div id="v-bar-opt" class="opt"></div></div>
+        <div class="cmp-row"><span>Extra moves</span><strong id="v-extra">0</strong></div>
+        <div class="cmp-row"><span>Efficiency</span><strong id="v-eff">100%</strong></div>
+      </div>
+      <p id="v-note" class="v-note"></p>
+      <p class="muted">⏱ The challenge clock is still running.</p>
+      <div class="modal-actions">
+        <button id="v-next" class="btn btn-start">Next level →</button>
+        <button id="v-again" class="btn">Play again</button>
+        <button id="v-close" class="btn btn-ghost">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Time's up overlay + summary -->
+  <div id="timeup" class="timeup" aria-live="assertive">
+    <div class="timeup-text">Time's up!</div>
+  </div>
+  <div id="summary" class="modal" aria-hidden="true" role="dialog" aria-labelledby="s-title">
+    <div class="modal-card">
+      <h2 id="s-title">⏱ Time's up! — Final Summary</h2>
+      <div class="summary-grid">
+        <div><span>Puzzles completed</span><strong id="s-puzzles">0</strong></div>
+        <div><span>Difficulty levels cleared</span><strong id="s-levels">None</strong></div>
+        <div><span>Total moves executed</span><strong id="s-moves">0</strong></div>
+        <div><span>Total hints used</span><strong id="s-hints">0</strong></div>
+        <div><span>Undo actions</span><strong id="s-undos">0</strong></div>
+        <div><span>Illegal moves blocked</span><strong id="s-blocked">0</strong></div>
+      </div>
+      <h3>Puzzle results</h3>
+      <ul id="s-results" class="s-results"></ul>
+      <div class="modal-actions">
+        <button id="s-new" class="btn btn-start">Start a new challenge</button>
+        <button id="s-close" class="btn btn-ghost">View board</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/stack.js"></script>
+  <script src="js/solver.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/timer.js"></script>
+  <script src="js/learning.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

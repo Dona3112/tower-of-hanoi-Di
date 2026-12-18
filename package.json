@@ -1,0 +1,10 @@
+{
+  "name": "tower-of-hanoi-20-minute-challenge",
+  "version": "1.0.0",
+  "description": "Educational Tower of Hanoi web game: Stacks (LIFO), recursion and O(2^n) analysis.",
+  "scripts": {
+    "test": "node --test tests/hanoi.test.js",
+    "start": "npx --yes http-server . -p 8080"
+  },
+  "license": "MIT"
+}
