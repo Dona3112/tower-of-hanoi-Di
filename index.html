@@ -1,12 +1,15 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-skin="candy">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tower of Hanoi: The 20-Minute Challenge!</title>
   <meta name="claude:search" content="An educational Tower of Hanoi puzzle game with a 20-minute countdown challenge. Players move colored disks between three pegs, get hints, undo moves and switch between 3, 4 and 5 disks. A step-by-step learning mode animates the optimal recursive solution with a live call stack, and a theory tab explains stacks, recursion and the 2^n minus 1 formula.">
   <meta name="description" content="An educational Tower of Hanoi game that teaches Stacks (LIFO), recursion and O(2^n) complexity.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;800&display=swap">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="themes.css">
 </head>
 <body>
   <a class="skip" href="#board">Skip to the game board</a>
@@ -24,35 +27,30 @@
         <div class="timer-track"><div id="timer-bar" class="timer-bar"></div></div>
       </div>
       <button id="btn-start" class="btn btn-start">▶ Start Challenge</button>
+      <div class="session-btns">
+        <button id="btn-finish" class="btn btn-finish" hidden title="Stop now and see your Final Summary">🏁 Finish Early</button>
+        <button id="btn-new" class="btn btn-new" hidden title="Start again from 20:00">↻ New Challenge</button>
+      </div>
     </div>
 
-    <button id="btn-projector" class="btn btn-ghost" aria-pressed="false" title="Make everything bigger for classroom projectors">🖥 Projector mode</button>
+    <div class="tool-btns">
+      <button id="btn-sound" class="btn btn-ghost" aria-pressed="true" title="Sound on / off">🔊 Sound</button>
+      <button id="btn-projector" class="btn btn-ghost" aria-pressed="false" title="Make everything bigger for classroom projectors">🖥 Projector</button>
+    </div>
   </header>
 
   <main class="layout">
     <!-- ===================== GAME ===================== -->
     <section class="game" aria-label="Game">
-      <div class="metrics" aria-label="Live metrics">
-        <div class="metric">
-          <span class="m-label">Moves</span>
-          <span class="m-value" id="move-count">0</span>
+      <div class="hud" aria-label="Live metrics">
+        <div class="hud-stats">
+          <div class="chip"><span>Moves</span><strong id="move-count">0</strong></div>
+          <div class="chip"><span>Minimum</span><strong id="min-moves">7</strong><em id="min-formula">2^3 − 1</em></div>
+          <div class="chip"><span>Disks</span><strong id="disk-count">3</strong></div>
+          <div class="chip"><span>Hints</span><strong id="hint-count">0</strong></div>
+          <div class="chip"><span>Solved</span><strong id="session-solved">0</strong></div>
         </div>
-        <div class="metric">
-          <span class="m-label">Minimum possible</span>
-          <span class="m-value"><span id="min-moves">7</span> <small id="min-formula">2^3 − 1</small></span>
-        </div>
-        <div class="metric">
-          <span class="m-label">Disks</span>
-          <span class="m-value" id="disk-count">3</span>
-        </div>
-        <div class="metric">
-          <span class="m-label">Hints used</span>
-          <span class="m-value" id="hint-count">0</span>
-        </div>
-        <div class="metric">
-          <span class="m-label">Puzzles solved</span>
-          <span class="m-value" id="session-solved">0</span>
-        </div>
+        <div class="badges" id="badges" aria-label="Badges"></div>
         <div class="move-track" title="Your moves compared with the minimum"><div id="move-bar" class="move-bar"></div></div>
       </div>
 
@@ -78,7 +76,14 @@
     </section>
 
     <!-- ===================== SIDE PANEL ===================== -->
-    <aside class="panel" aria-label="Learning panel">
+    <nav class="rail" aria-label="Open the side panel">
+      <button class="rail-btn" data-panel="panel-log" aria-expanded="false"><span>📜</span>Move Log</button>
+      <button class="rail-btn" data-panel="panel-learn" aria-expanded="false"><span>🎓</span>Step-by-Step</button>
+      <button class="rail-btn" data-panel="panel-theory" aria-expanded="false"><span>📘</span>Theory</button>
+    </nav>
+
+    <aside class="panel" id="panel" aria-label="Learning panel">
+      <button class="panel-close" id="panel-close" aria-label="Close panel">✕</button>
       <div class="tabs" role="tablist">
         <button class="tab active" role="tab" aria-selected="true" data-panel="panel-log">📜 Move Log</button>
         <button class="tab" role="tab" aria-selected="false" data-panel="panel-learn">🎓 Step-by-Step</button>
@@ -194,7 +199,9 @@ pegC.peek();               // look at top, no change</pre>
   <!-- Victory modal -->
   <div id="victory" class="modal" aria-hidden="true" role="dialog" aria-labelledby="v-title">
     <div class="modal-card">
+      <div class="stars" id="v-stars" aria-label="Stars"><span>★</span><span>★</span><span>★</span></div>
       <h2 id="v-title">Puzzle solved!</h2>
+      <p id="v-badges" class="v-badges" hidden></p>
       <div class="compare">
         <div class="cmp-row"><span>Your moves</span><strong id="v-moves">7</strong></div>
         <div class="cmp-bar"><div id="v-bar-you" class="you"></div></div>
@@ -215,7 +222,7 @@ pegC.peek();               // look at top, no change</pre>
 
   <!-- Time's up overlay + summary -->
   <div id="timeup" class="timeup" aria-live="assertive">
-    <div class="timeup-text">Time's up!</div>
+    <div class="timeup-text" id="timeup-text">Time's up!</div>
   </div>
   <div id="summary" class="modal" aria-hidden="true" role="dialog" aria-labelledby="s-title">
     <div class="modal-card">
@@ -227,7 +234,10 @@ pegC.peek();               // look at top, no change</pre>
         <div><span>Total hints used</span><strong id="s-hints">0</strong></div>
         <div><span>Undo actions</span><strong id="s-undos">0</strong></div>
         <div><span>Illegal moves blocked</span><strong id="s-blocked">0</strong></div>
+        <div><span>Time used</span><strong id="s-time">20:00</strong></div>
       </div>
+      <h3>Badges earned</h3>
+      <div id="s-badges" class="s-badges"></div>
       <h3>Puzzle results</h3>
       <ul id="s-results" class="s-results"></ul>
       <div class="modal-actions">
@@ -237,10 +247,27 @@ pegC.peek();               // look at top, no change</pre>
     </div>
   </div>
 
+  <canvas id="fx" class="fx" aria-hidden="true"></canvas>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Confirm dialog for New Challenge / Finish Early -->
+  <div id="confirm" class="modal" aria-hidden="true" role="dialog" aria-labelledby="c-title">
+    <div class="modal-card small">
+      <h2 id="c-title">Are you sure?</h2>
+      <p id="c-text"></p>
+      <div class="modal-actions">
+        <button id="c-ok" class="btn btn-start">Yes</button>
+        <button id="c-cancel" class="btn btn-ghost">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <script src="stack.js"></script>
   <script src="solver.js"></script>
   <script src="game.js"></script>
   <script src="timer.js"></script>
+  <script src="sound.js"></script>
+  <script src="effects.js"></script>
   <script src="learning.js"></script>
   <script src="app.js"></script>
 </body>

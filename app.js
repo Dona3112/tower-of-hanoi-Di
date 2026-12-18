@@ -43,6 +43,80 @@ const session = {
   results: [],
 };
 let learning;
+const sfx = new SoundFX();
+let fireworks;
+
+/* ---------- badges ---------- */
+const BADGES = [
+  { id: 'perfect', icon: '🏆', name: 'Perfect Solver', desc: 'Solve a puzzle in the minimum number of moves (2^n − 1).' },
+  { id: 'nohints', icon: '🧠', name: 'No Hints', desc: 'Solve a puzzle without using a hint.' },
+  { id: 'clean',   icon: '🛡️', name: 'Clean Play', desc: 'Solve a puzzle with no illegal move attempts.' },
+  { id: 'speed',   icon: '⚡', name: 'Speed Runner', desc: 'Solve a puzzle in under 60 seconds.' },
+  { id: 'master',  icon: '👑', name: 'Level Master', desc: 'Clear the 5-disk level.' },
+];
+session.badges = new Set();
+const puzzle = { hints: 0, blocked: 0, startedAt: Date.now() };
+
+function renderBadges() {
+  $('badges').innerHTML = BADGES.map((b) => {
+    const got = session.badges.has(b.id);
+    return `<span class="badge${got ? ' earned' : ''}" data-badge="${b.id}" title="${b.name}${got ? ' — earned!' : ''}: ${b.desc}" ` +
+      `aria-label="${b.name}${got ? ' (earned)' : ' (locked)'}">${b.icon}</span>`;
+  }).join('');
+}
+
+function awardBadges(n, moves, opt) {
+  const seconds = (Date.now() - puzzle.startedAt) / 1000;
+  const rules = { perfect: moves === opt, nohints: puzzle.hints === 0, clean: puzzle.blocked === 0,
+    speed: seconds < 60, master: n === 5 };
+  const fresh = BADGES.filter((b) => rules[b.id] && !session.badges.has(b.id));
+  fresh.forEach((b) => session.badges.add(b.id));
+  renderBadges();
+  fresh.forEach((b, i) => setTimeout(() => {
+    const el = document.querySelector(`.badge[data-badge="${b.id}"]`);
+    if (el) el.classList.add('pop');
+    showToast(`${b.icon} Badge unlocked: ${b.name}`);
+  }, 900 + i * 1400));
+  return fresh;
+}
+
+function starsFor(moves, opt) {
+  if (moves === opt) return 3;
+  if (moves <= Math.ceil(opt * 1.5)) return 2;
+  return 1;
+}
+
+function showToast(text) {
+  const t = $('toast');
+  t.textContent = text;
+  t.classList.remove('show');
+  void t.offsetWidth;
+  t.classList.add('show');
+  clearTimeout(t._t);
+  t._t = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+/* ---------- side drawer ---------- */
+function selectTab(id) {
+  document.querySelectorAll('.tab').forEach((x) => {
+    const on = x.dataset.panel === id;
+    x.classList.toggle('active', on);
+    x.setAttribute('aria-selected', on);
+  });
+  document.querySelectorAll('.tab-panel').forEach((x) => { x.hidden = x.id !== id; });
+  document.querySelectorAll('.rail-btn').forEach((b) => b.classList.toggle('active', b.dataset.panel === id && $('panel').classList.contains('open')));
+}
+function openDrawer(id) {
+  $('panel').classList.add('open');
+  document.body.classList.add('drawer-open');
+  document.querySelectorAll('.rail-btn').forEach((b) => b.setAttribute('aria-expanded', 'true'));
+  selectTab(id);
+}
+function closeDrawer() {
+  $('panel').classList.remove('open');
+  document.body.classList.remove('drawer-open');
+  document.querySelectorAll('.rail-btn').forEach((b) => { b.classList.remove('active'); b.setAttribute('aria-expanded', 'false'); });
+}
 
 /* ---------- rendering ---------- */
 function render(animateDisk = null, fromRects = null) {
@@ -203,11 +277,14 @@ function handlePegClick(p) {
     const check = game.validateSource(p);
     if (!check.ok) {
       session.blockedMoves++;
+      puzzle.blocked++;
+      sfx.error();
       showMessage(check.message, 'error');
       addLog(`✗ Blocked: Peg ${PEG_LETTERS[p]} is empty — nothing to pop()`, 'invalid');
       return;
     }
     selected = p;
+    sfx.pick();
     showMessage(`Disk ${check.disk} selected on Peg ${PEG_LETTERS[p]} (peek() = ${check.disk}). Now choose a target peg.`, 'info');
     render();
     return;
@@ -228,6 +305,8 @@ function tryMove(from, to) {
 
   if (!result.ok) {
     session.blockedMoves++;
+    if (result.code !== 'SAME_PEG') puzzle.blocked++;
+    sfx.error();
     showMessage(result.message, 'error');
     addLog(`✗ Blocked: Peg ${PEG_LETTERS[from]} → Peg ${PEG_LETTERS[to]} (${result.code === 'LARGER_ON_SMALLER'
       ? 'larger disk on smaller disk' : 'same peg'}) — counter unchanged`, 'invalid');
@@ -240,6 +319,8 @@ function tryMove(from, to) {
   addLog(`Move ${result.move.number}: Disk ${result.move.disk} from Peg ${PEG_LETTERS[from]} to Peg ${PEG_LETTERS[to]}`);
   showMessage(`Moved Disk ${result.move.disk}: peg${PEG_LETTERS[from]}.pop() → peg${PEG_LETTERS[to]}.push(${result.move.disk})`, 'success');
   render(result.move.disk, before);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  setTimeout(() => sfx.drop(), reduced ? 0 : 380);   // "tak" when the disk lands
   if (result.solved) setTimeout(onSolved, 450);
 }
 
@@ -248,6 +329,7 @@ function doHint() {
   const m = game.hint();
   if (!m) return;
   session.hintsUsed++;
+  puzzle.hints++;
   hintMove = m;
   selected = null;
   $('hint-count').textContent = session.hintsUsed;
@@ -268,6 +350,7 @@ function doUndo() {
   const lines = [...$('log').querySelectorAll('.log-move')];
   if (lines.length) lines[lines.length - 1].classList.add('undone');
   addLog(`↶ Undo: Move ${last.number} reverted (Disk ${last.disk} back to Peg ${PEG_LETTERS[last.from]})`, 'note');
+  setTimeout(() => sfx.drop(), 380);
   showMessage(`Undo: Move ${last.number} reverted. Move counter is now ${game.moveCount}.`, 'info');
   render(last.disk, before);
 }
@@ -276,6 +359,7 @@ function newPuzzle(n, reason) {
   game.reset(n);
   selected = null;
   hintMove = null;
+  Object.assign(puzzle, { hints: 0, blocked: 0, startedAt: Date.now() });
   closeModal('victory');
   clearLog(`${reason}: ${n} disks — minimum ${minMoves(n)} moves (2^${n} − 1)`);
   showMessage(`${n}-disk puzzle ready. Move all disks from Peg A to Peg C. The challenge clock keeps running.`, 'info');
@@ -293,6 +377,17 @@ function onSolved() {
   render();
 
   const eff = Math.round((opt / moves) * 100);
+  const stars = starsFor(moves, opt);
+  $('v-stars').querySelectorAll('span').forEach((st, i) => {
+    st.className = i < stars ? 'on' : '';
+    st.style.animationDelay = `${0.25 + i * 0.25}s`;
+  });
+  $('v-stars').setAttribute('aria-label', `${stars} out of 3 stars`);
+  const fresh = awardBadges(n, moves, opt);
+  $('v-badges').hidden = fresh.length === 0;
+  $('v-badges').textContent = fresh.length ? `New badge${fresh.length > 1 ? 's' : ''}: ${fresh.map((b) => `${b.icon} ${b.name}`).join('  ·  ')}` : '';
+  sfx.win();
+  fireworks.show(stars === 3 ? 9 : 6);
   $('v-title').textContent = moves === opt ? 'Perfect solution! 🏆' : 'Puzzle solved! 🎉';
   $('v-moves').textContent = moves;
   $('v-optimal').textContent = `${opt}  (2^${n} − 1)`;
@@ -328,16 +423,55 @@ function startChallenge() {
       $('timer-bar').style.width = `${(ms / DURATION_MS) * 100}%`;
     },
     onAlert: (id) => {
+      sfx.alert(id === 'one' ? 'danger' : 'warn');
       if (id === 'five') showAlert('⚠️ 5 minutes remaining!', 'Finish your current puzzle soon.', 'warn');
       if (id === 'one') showAlert('⏰ 1 MINUTE LEFT!', 'Final minute — gameplay stops at 00:00.', 'danger');
     },
-    onTimeout: endChallenge,
+    onTimeout: () => endChallenge(false),
   });
   timer.start();
   $('btn-start').disabled = true;
   $('btn-start').textContent = 'Challenge running';
   $('timer-box').classList.add('running');
+  updateHeaderButtons();
   newPuzzle(game.n, 'Challenge started');
+}
+
+/** New Challenge: throw away this session and start again from 20:00. */
+function restartChallenge() {
+  if (timer) timer.dispose();
+  timer = null;
+  Object.assign(session, { started: false, over: false, puzzlesCompleted: 0, levelsCleared: new Set(),
+    totalMoves: 0, hintsUsed: 0, undos: 0, blockedMoves: 0, results: [], badges: new Set() });
+  renderBadges();
+  learning.unlock();
+  ['summary', 'victory'].forEach(closeModal);
+  $('timeup').className = 'timeup';
+  $('alert').classList.remove('show');
+  $('timer-box').className = 'timer-box';
+  $('timer').textContent = ChallengeTimer.format(DURATION_MS);
+  $('timer-bar').style.width = '100%';
+  $('hint-count').textContent = '0';
+  $('btn-start').disabled = false;
+  $('btn-start').textContent = '▶ Start Challenge';
+  game.reset(3);
+  startChallenge();
+}
+
+function updateHeaderButtons() {
+  $('btn-start').hidden = session.started;
+  $('btn-new').hidden = !session.started;
+  $('btn-finish').hidden = !session.started || session.over;
+}
+
+/* ---------- confirm dialog (window.confirm is blocked in some hosts) ---------- */
+let confirmAction = null;
+function askConfirm(title, text, okLabel, action) {
+  $('c-title').textContent = title;
+  $('c-text').textContent = text;
+  $('c-ok').textContent = okLabel;
+  confirmAction = action;
+  openModal('confirm');
 }
 
 function showAlert(title, text, level) {
@@ -350,8 +484,11 @@ function showAlert(title, text, level) {
   a._t = setTimeout(() => a.classList.remove('show'), level === 'danger' ? 9000 : 6000);
 }
 
-function endChallenge() {
+function endChallenge(early = false) {
+  if (session.over) return;
   session.over = true;
+  const usedMs = DURATION_MS - (early && timer ? timer.remainingMs() : 0);
+  if (early && timer) timer.dispose();   // the player chose to finish; the clock stops for good
   selected = null;
   hintMove = null;
   learning.lock();                 // autoplay halts immediately
@@ -360,8 +497,14 @@ function endChallenge() {
   $('alert').classList.remove('show');
   render();
   ['btn-hint', 'btn-undo', 'btn-restart'].forEach((id) => { $(id).disabled = true; });
-  showMessage("Time's up! Gameplay has stopped.", 'error', true);
-  addLog("⏱ Time's up — gameplay locked", 'invalid');
+  const title = early ? 'Challenge finished!' : "Time's up!";
+  showMessage(early ? 'You finished the challenge early. Gameplay has stopped.' : "Time's up! Gameplay has stopped.", early ? 'success' : 'error', true);
+  addLog(early ? '🏁 Challenge finished early — gameplay locked' : "⏱ Time's up — gameplay locked", 'invalid');
+  $('timeup-text').textContent = title;
+  $('timeup').classList.toggle('early', early);
+  $('s-title').textContent = `${early ? '🏁' : '⏱'} ${title} — Final Summary`;
+  $('s-time').textContent = ChallengeTimer.format(usedMs);
+  updateHeaderButtons();
 
   const levels = [...session.levelsCleared].sort().map((n) => `${n} disks`);
   $('s-puzzles').textContent = session.puzzlesCompleted;
@@ -370,6 +513,10 @@ function endChallenge() {
   $('s-hints').textContent = session.hintsUsed;
   $('s-undos').textContent = session.undos;
   $('s-blocked').textContent = session.blockedMoves;
+  const earned = BADGES.filter((b) => session.badges.has(b.id));
+  $('s-badges').innerHTML = earned.length
+    ? earned.map((b) => `<span class="badge earned" title="${b.desc}">${b.icon}</span> <b>${b.name}</b>`).join('&nbsp;&nbsp; ')
+    : 'No badges yet — try a perfect solve next time!';
   const list = $('s-results');
   list.innerHTML = '';
   if (session.results.length === 0) {
@@ -432,6 +579,7 @@ function onPointerMove(e) {
     ghost.style.height = `${r.height}px`;
     document.body.appendChild(ghost);
     src.classList.add('dragging');
+    sfx.pick();
     pointer.dragging = true;
     pointer.ghost = ghost;
     pointer.offX = e.clientX - r.left;
@@ -480,7 +628,16 @@ function init() {
   $('v-next').addEventListener('click', (e) => newPuzzle(Number(e.target.dataset.n), 'Level up'));
   $('v-again').addEventListener('click', () => newPuzzle(game.n, 'Puzzle restarted'));
   $('v-close').addEventListener('click', () => closeModal('victory'));
-  $('s-new').addEventListener('click', () => location.reload());
+  $('s-new').addEventListener('click', restartChallenge);
+  $('btn-new').addEventListener('click', () => {
+    if (session.over) { restartChallenge(); return; }
+    askConfirm('Start a new challenge?', 'Your current progress will be lost and the clock will restart from ' +
+      ChallengeTimer.format(DURATION_MS) + '.', 'Yes, start again', restartChallenge);
+  });
+  $('btn-finish').addEventListener('click', () => askConfirm('Finish the challenge now?',
+    'The clock stops, gameplay is locked and you will see your Final Summary.', 'Yes, finish', () => endChallenge(true)));
+  $('c-ok').addEventListener('click', () => { closeModal('confirm'); if (confirmAction) confirmAction(); confirmAction = null; });
+  $('c-cancel').addEventListener('click', () => { closeModal('confirm'); confirmAction = null; });
   $('s-close').addEventListener('click', () => { closeModal('summary'); $('timeup').classList.add('mini'); });
   $('timeup').addEventListener('click', () => { if ($('timeup').classList.contains('mini')) openModal('summary'); });
 
@@ -508,17 +665,31 @@ function init() {
     else if (k === 'escape') {
       if (selected !== null) { selected = null; render(); }
       closeModal('victory');
+      closeModal('confirm');
+      closeDrawer();
     }
   });
 
-  // tabs in the side panel
-  document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach((x) => { x.classList.remove('active'); x.setAttribute('aria-selected', 'false'); });
-    document.querySelectorAll('.tab-panel').forEach((x) => { x.hidden = true; });
-    t.classList.add('active');
-    t.setAttribute('aria-selected', 'true');
-    $(t.dataset.panel).hidden = false;
+  // side drawer: rail buttons open it, tabs switch inside it
+  document.querySelectorAll('.rail-btn').forEach((b) => b.addEventListener('click', () => {
+    const open = $('panel').classList.contains('open');
+    const current = document.querySelector('.tab.active')?.dataset.panel;
+    if (open && current === b.dataset.panel) closeDrawer();
+    else openDrawer(b.dataset.panel);
   }));
+  document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => selectTab(t.dataset.panel)));
+  $('panel-close').addEventListener('click', closeDrawer);
+
+  // sound on / off
+  const syncSound = () => {
+    $('btn-sound').textContent = sfx.muted ? '🔇 Sound off' : '🔊 Sound';
+    $('btn-sound').setAttribute('aria-pressed', String(!sfx.muted));
+  };
+  $('btn-sound').addEventListener('click', () => { sfx.setMuted(!sfx.muted); syncSound(); if (!sfx.muted) sfx.pick(); });
+  syncSound();
+
+  fireworks = new Fireworks($('fx'), () => sfx.pop());
+  renderBadges();
 
   learning = new LearningMode($('panel-learn'));
   clearLog('Press "Start Challenge" to begin. Valid moves will be listed here.');

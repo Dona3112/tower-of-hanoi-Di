@@ -84,6 +84,13 @@ class LearningMode {
     this.root.querySelectorAll('button, select').forEach((b) => { b.disabled = true; });
   }
 
+  /** Used by "New Challenge": enable the walkthrough again. */
+  unlock() {
+    this.locked = false;
+    this.root.querySelectorAll('button, select').forEach((b) => { b.disabled = false; });
+    this.goTo(0);
+  }
+
   updateButtons() {
     if (this.locked || !this.moves) return;
     this.$('#learn-play').disabled = this.playing;
@@ -141,8 +148,12 @@ class LearningMode {
       li.classList.toggle('done', i < k - 1);
       li.classList.toggle('current', i === k - 1);
     });
-    const cur = this.$('#learn-steps li.current');
-    if (cur) cur.scrollIntoView({ block: 'nearest' });
+    // keep the current step visible INSIDE the list only (do not scroll the whole panel)
+    const list = this.$('#learn-steps');
+    const cur = list.querySelector('li.current');
+    if (cur && list.scrollHeight > list.clientHeight) {
+      list.scrollTop = Math.max(0, cur.offsetTop - list.offsetTop - list.clientHeight / 2);
+    }
 
     this.$('#learn-counter').textContent = `Step ${k} of ${this.moves.length}`;
     this.$('#learn-progress').style.width = `${(k / this.moves.length) * 100}%`;
